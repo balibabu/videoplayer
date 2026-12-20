@@ -7,12 +7,21 @@ load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent
 
-DEFAULT_EXTENSIONS = (".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v")
+DEFAULT_EXTENSIONS = None
+DEFAULT_IGNORED_EXTENSIONS = (
+    ".srt", ".vtt", ".ass", ".ssa", ".sub", ".sbv", ".idx",
+    ".nfo", ".txt", ".html", ".htm", ".pdf", ".doc", ".docx", ".xml", ".json",
+    ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".tbn",
+    ".zip", ".rar", ".7z", ".tar", ".gz", ".torrent", ".url", ".db",
+)
+DEFAULT_SUBTITLE_EXTENSIONS = (".srt", ".vtt")
 
 
-def _parse_extensions(value):
+def _parse_extensions(value, default=DEFAULT_EXTENSIONS):
     if not value:
-        return DEFAULT_EXTENSIONS
+        return default
+    if value.strip() == "*":
+        return None
     return tuple(
         ext.strip().lower() if ext.strip().startswith(".") else f".{ext.strip().lower()}"
         for ext in value.split(",")
@@ -50,9 +59,14 @@ class Config:
     VIDEO_DIR = Path(os.getenv("VIDEO_DIR", str(BASE_DIR))).expanduser().resolve()
     THUMB_DIR = Path(os.getenv("THUMB_DIR", str(VIDEO_DIR / ".thumbnails"))).expanduser().resolve()
     SUPPORTED_EXTENSIONS = _parse_extensions(os.getenv("SUPPORTED_EXTENSIONS"))
+    IGNORED_EXTENSIONS = _parse_extensions(os.getenv("IGNORED_EXTENSIONS"), DEFAULT_IGNORED_EXTENSIONS)
+    SUBTITLE_EXTENSIONS = _parse_extensions(os.getenv("SUBTITLE_EXTENSIONS"), DEFAULT_SUBTITLE_EXTENSIONS)
 
     FOLDERS_FILE = Path(os.getenv("FOLDERS_FILE", str(BASE_DIR / ".folders.json"))).expanduser().resolve()
     BROWSE_ROOT = _browse_root()
 
     THUMB_WIDTH = int(os.getenv("THUMB_WIDTH", "480"))
     THUMB_QUALITY = int(os.getenv("THUMB_QUALITY", "3"))
+
+    TRANSCODE_PRESET = os.getenv("TRANSCODE_PRESET", "veryfast")
+    TRANSCODE_MAX_HEIGHT = int(os.getenv("TRANSCODE_MAX_HEIGHT", "1080"))

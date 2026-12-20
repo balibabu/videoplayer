@@ -70,6 +70,7 @@
             100% { opacity: 0; transform: translateY(-50%) scale(1); }
         }
         .gesture-indicator { animation: popFade 0.7s forwards; }
+        #player-modal:not(.hidden) ~ #toast-wrap { bottom: 6.5rem; }
     </style>
 </head>
 <body class="bg-bg-main text-text-main antialiased min-h-screen flex flex-col">
@@ -128,6 +129,8 @@
             <span>+10s</span><span id="forward-icon"></span>
         </div>
 
+        <div id="sub-backdrop" class="hidden absolute inset-0"></div>
+
         <div class="player-overlay absolute inset-0 flex flex-col justify-between transition-opacity duration-300 pointer-events-none [&_button]:pointer-events-auto [&_input]:pointer-events-auto [&_div.pointer-events-auto]:pointer-events-auto" id="player-overlay">
             <div class="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/70 to-transparent"></div>
             <div class="absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-black/70 to-transparent"></div>
@@ -164,6 +167,23 @@
                     </div>
 
                     <div class="flex items-center gap-4">
+                        <div class="relative">
+                            <button class="ctrl-btn relative p-1.5 rounded-lg text-white bg-transparent border-none cursor-pointer grid place-items-center hover:bg-white/20 transition" id="sub-btn" title="Subtitles (C)">
+                                <span id="cc-icon"></span>
+                                <span id="sub-dot" class="hidden absolute top-0.5 right-0.5 w-1.5 h-1.5 rounded-full bg-accent"></span>
+                            </button>
+                            <div id="sub-menu" class="hidden absolute bottom-full right-0 mb-2 w-72 bg-[#141c28] border border-border-default rounded-xl shadow-2xl overflow-hidden pointer-events-auto">
+                                <div class="px-3.5 py-2.5 text-[11px] font-bold uppercase tracking-wider text-text-muted border-b border-border-default">Subtitles</div>
+                                <div id="sub-menu-list" class="max-h-64 overflow-y-auto py-1"></div>
+                                <div class="border-t border-border-default">
+                                    <button id="sub-upload-btn" class="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-[13px] font-semibold text-accent bg-transparent border-none cursor-pointer hover:bg-white/10 transition">
+                                        <span id="upload-icon" class="shrink-0"></span> Load subtitle from file…
+                                    </button>
+                                </div>
+                            </div>
+                            <input type="file" id="sub-file-input" accept=".srt,.vtt,text/vtt,application/x-subrip" class="hidden" />
+                        </div>
+                        <button class="bg-white/15 border-none text-white text-xs font-semibold px-2 py-1 rounded-md cursor-pointer hover:bg-white/25 transition" id="compat-btn" title="Compatibility mode: convert with ffmpeg on the server">Compat</button>
                         <button class="bg-white/15 border-none text-white text-xs font-semibold px-2 py-1 rounded-md cursor-pointer hover:bg-white/25 transition" id="speed-btn" title="Playback speed">1.0x</button>
                         <button class="ctrl-btn p-1.5 rounded-lg text-white bg-transparent border-none cursor-pointer grid place-items-center hover:bg-white/20 transition" id="pip-btn" title="Picture in Picture"><span id="pip-icon"></span></button>
                         <button class="ctrl-btn p-1.5 rounded-lg text-white bg-transparent border-none cursor-pointer grid place-items-center hover:bg-white/20 transition" id="fs-btn" title="Fullscreen (F)">
@@ -231,6 +251,9 @@
             x: `<path d="M18 6 6 18"/><path d="m6 6 12 12"/>`,
             trash: `<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/>`,
             monitorPlay: `<path d="M10 7.75a.75.75 0 0 1 1.142-.638l3.664 2.249a.75.75 0 0 1 0 1.278l-3.664 2.25a.75.75 0 0 1-1.142-.64z"/><path d="M12 17v4"/><path d="M8 21h8"/><rect x="2" y="3" width="20" height="14" rx="2"/>`,
+            captions: `<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10.5 9.5a2.5 2.5 0 1 0 0 5"/><path d="M16 9.5a2.5 2.5 0 1 0 0 5"/>`,
+            check: `<polyline points="20 6 9 17 4 12"/>`,
+            upload: `<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>`,
         }
         const I = (name, cls = 'w-5 h-5') => `<svg ${SVG_ATTRS.replace('CLASS', cls)}>${ICONS[name] || ''}</svg>`
 
@@ -245,6 +268,7 @@
             ['pip-icon', 'pip', 'w-5 h-5'], ['fs-open-icon', 'maximize', 'w-5 h-5'],
             ['fs-close-icon', 'minimize', 'w-5 h-5'], ['dialog-icon', 'folderPlus', 'w-5 h-5'],
             ['x-icon', 'x', 'w-4 h-4'], ['up-icon', 'arrowUp', 'w-4 h-4'], ['use-icon', 'folderOpen', 'w-4 h-4'],
+            ['cc-icon', 'captions', 'w-5 h-5'], ['upload-icon', 'upload', 'w-4 h-4'],
         ]
         for (const [id, name, cls] of MOUNTS) {
             const el = document.getElementById(id)
@@ -324,6 +348,7 @@
                     .then((r) => (r.ok ? r.json() : null))
                     .then((d) => {
                         if (!d) return
+                        if (d.media === false) { dropNonMedia(v); return }
                         v.duration = d.duration
                         const badge = container.querySelector(`[data-dur="${v.id}"]`)
                         if (badge && v.duration != null) {
@@ -414,13 +439,31 @@
             }
         }
 
+        function updateStats() {
+            const n = VIDEOS.length, m = FOLDERS.length
+            statsLabel.textContent = `${n} Video${n !== 1 ? 's' : ''} · ${m} Folder${m !== 1 ? 's' : ''}`
+        }
+
+        function dropNonMedia(v) {
+            for (const list of [VIDEOS, currentList]) {
+                const i = list.indexOf(v)
+                if (i >= 0) list.splice(i, 1)
+            }
+            const folder = FOLDERS.find((f) => f.path === v.path)
+            if (folder) folder.count--
+            const card = contentContainer.querySelector(`.video-card[data-vid="${v.id}"]`)
+            if (card) card.remove()
+            if (VIDEOS.length === 0) { refreshChrome(); return }
+            updateStats()
+        }
+
         function refreshChrome() {
             const has = VIDEOS.length > 0
             emptyState.classList.toggle('hidden', has)
             subBar.classList.toggle('hidden', !has)
             contentContainer.classList.toggle('hidden', !has)
             if (!has) { contentContainer.innerHTML = ''; return }
-            statsLabel.textContent = `${VIDEOS.length} Video${VIDEOS.length !== 1 ? 's' : ''} · ${FOLDERS.length} Folder${FOLDERS.length !== 1 ? 's' : ''}`
+            updateStats()
             render()
         }
 
@@ -458,18 +501,34 @@
         const timeText = document.getElementById('time-text')
         const volSlider = document.getElementById('vol-slider')
         const speedBtn = document.getElementById('speed-btn')
+        const compatBtn = document.getElementById('compat-btn')
+        const subBtn = document.getElementById('sub-btn')
+        const subDot = document.getElementById('sub-dot')
+        const subMenu = document.getElementById('sub-menu')
+        const subMenuList = document.getElementById('sub-menu-list')
+        const subBackdrop = document.getElementById('sub-backdrop')
+        const subFileInput = document.getElementById('sub-file-input')
 
         let playlist = []
         let currentPlayingIndex = -1
         let hideOverlayTimeout
         const speeds = [1.0, 1.25, 1.5, 2.0, 0.5]
         let speedIdx = 0
+        const subTracks = []
+        let activeSub = -1
+        let subMenuOpen = false
+        let subSeq = 0
+        let currentVideo = null
+        let compat = null
+        let pendingSeek = null
 
         function openPlayer(videoId) {
             playlist = currentList.length ? currentList : VIDEOS
             currentPlayingIndex = playlist.findIndex((v) => v.id === videoId)
             if (currentPlayingIndex === -1) currentPlayingIndex = 0
             if (playlist.length === 0) return
+            compat = null
+            updateCompatBtn()
             loadAndPlay(playlist[currentPlayingIndex])
             playerModal.classList.remove('hidden')
             playerModal.classList.add('flex')
@@ -477,19 +536,119 @@
         }
 
         function loadAndPlay(v) {
+            currentVideo = v
             playerTitle.textContent = v.name
-            videoElem.src = `/stream/${v.id}`
-            videoElem.play().catch(() => {})
+            pendingSeek = null
+            if (compat) {
+                compat.duration = v.duration || 0
+                compat.full = false
+                refreshCompatDuration()
+            }
+            setSource(0)
             updatePlayPauseIcons(false)
+            loadSubtitles(v)
         }
 
         function closePlayer() {
             videoElem.pause()
+            currentVideo = null
+            pendingSeek = null
+            compat = null
+            updateCompatBtn()
             videoElem.removeAttribute('src')
             videoElem.load()
+            clearSubtitles()
+            closeSubMenu()
             playerModal.classList.add('hidden')
             playerModal.classList.remove('flex')
         }
+
+        function setSource(start) {
+            if (compat) {
+                compat.offset = start
+                compat.base = 0
+                videoElem.src = `${API_BASE}/transcode/${currentVideo.id}?t=${start.toFixed(2)}${compat.full ? '&full=1' : ''}`
+            } else {
+                videoElem.src = `/stream/${currentVideo.id}`
+                pendingSeek = start > 0 ? start : null
+            }
+            videoElem.play().catch(() => {})
+        }
+
+        function displayTime() {
+            if (!compat) return videoElem.currentTime
+            return Math.max(0, compat.offset + videoElem.currentTime - compat.base)
+        }
+
+        function totalDuration() {
+            return compat ? compat.duration : videoElem.duration
+        }
+
+        function seekTo(t) {
+            if (!compat) {
+                if (!isNaN(videoElem.duration)) videoElem.currentTime = Math.min(videoElem.duration, Math.max(0, t))
+                return
+            }
+            t = Math.max(0, Math.min(Math.max(0, (compat.duration || Infinity) - 1), t))
+            const et = t - compat.offset + compat.base
+            const sk = videoElem.seekable
+            for (let i = 0; i < sk.length; i++) {
+                if (et >= sk.start(i) && et <= sk.end(i)) { videoElem.currentTime = et; return }
+            }
+            setSource(t)
+        }
+
+        async function ensureDuration(v) {
+            if (v.duration != null) return v.duration
+            try {
+                const res = await fetch(`${API_BASE}/api/meta/${v.id}`, { headers: authHeaders() })
+                if (res.ok) v.duration = (await res.json()).duration
+            } catch {}
+            return v.duration
+        }
+
+        function refreshCompatDuration() {
+            const v = currentVideo
+            ensureDuration(v).then((d) => { if (d && currentVideo === v && compat) compat.duration = d })
+        }
+
+        function setCompat(on, start = displayTime()) {
+            if (on === !!compat) return
+            if (on) {
+                compat = { duration: currentVideo.duration || 0, offset: 0, base: 0, full: false }
+                setSource(start)
+                refreshCompatDuration()
+                toast('Compatibility mode on — the server converts the video with ffmpeg', 'info')
+            } else {
+                const at = displayTime()
+                compat = null
+                setSource(at)
+                toast('Compatibility mode off', 'info')
+            }
+            updateCompatBtn()
+        }
+
+        function updateCompatBtn() {
+            compatBtn.classList.toggle('text-accent', !!compat)
+        }
+
+        videoElem.addEventListener('loadedmetadata', () => {
+            if (compat) compat.base = videoElem.currentTime || 0
+            if (pendingSeek != null) { videoElem.currentTime = pendingSeek; pendingSeek = null }
+        })
+
+        videoElem.addEventListener('error', () => {
+            if (!currentVideo) return
+            if (!compat) {
+                toast('The browser can\'t decode this video — switching to compatibility mode', 'info')
+                setCompat(true, 0)
+            } else if (!compat.full) {
+                compat.full = true
+                setSource(compat.offset)
+            } else {
+                toast('Could not play this video even in compatibility mode — is ffmpeg installed on the server?', 'error')
+            }
+        })
 
         function togglePlay() { videoElem.paused ? videoElem.play() : videoElem.pause() }
 
@@ -538,7 +697,7 @@
             playerOverlay.classList.remove('opacity-0')
             clearTimeout(hideOverlayTimeout)
             hideOverlayTimeout = setTimeout(() => {
-                if (!videoElem.paused) playerOverlay.classList.add('opacity-0')
+                if (!videoElem.paused && !subMenuOpen) playerOverlay.classList.add('opacity-0')
             }, 3500)
         }
 
@@ -550,13 +709,135 @@
             setTimeout(() => { el.classList.add('hidden'); el.classList.remove('flex') }, 700)
         }
 
+        function updateSubButton() {
+            subBtn.classList.toggle('text-accent', activeSub >= 0)
+            subDot.classList.toggle('hidden', subTracks.length === 0)
+        }
+
+        function addSubtitleTrack(t) {
+            const el = document.createElement('track')
+            el.kind = 'subtitles'
+            el.label = t.label || t.file
+            el.srclang = t.language || ''
+            el.src = t.url
+            videoElem.appendChild(el)
+            el.track.mode = 'disabled'
+            subTracks.push({ ...t, el })
+            updateSubButton()
+        }
+
+        function clearSubtitles() {
+            subSeq++
+            for (const t of subTracks) if (t.url.startsWith('blob:')) URL.revokeObjectURL(t.url)
+            subTracks.length = 0
+            activeSub = -1
+            videoElem.querySelectorAll('track').forEach((el) => el.remove())
+            updateSubButton()
+        }
+
+        async function loadSubtitles(v) {
+            clearSubtitles()
+            const seq = subSeq
+            try {
+                const res = await fetch(`${API_BASE}/api/subtitles/${v.id}`, { headers: authHeaders() })
+                if (!res.ok) return
+                const data = await res.json()
+                if (seq !== subSeq) return
+                for (const t of data.tracks) {
+                    addSubtitleTrack({ ...t, url: `${API_BASE}/api/subtitles/${v.id}/${encodeURIComponent(t.file)}` })
+                }
+                setActiveSub(subTracks.findIndex((t) => t.default))
+                if (subMenuOpen) renderSubMenu()
+            } catch {}
+        }
+
+        function setActiveSub(idx) {
+            activeSub = idx >= 0 && idx < subTracks.length ? idx : -1
+            applySubState()
+        }
+
+        function applySubState() {
+            subTracks.forEach((t, i) => {
+                const want = i === activeSub ? 'showing' : 'disabled'
+                if (t.el.track.mode !== want) t.el.track.mode = want
+            })
+            updateSubButton()
+        }
+
+        videoElem.textTracks.addEventListener('change', applySubState)
+
+        function toggleSubtitles() {
+            if (!subTracks.length) return
+            if (activeSub >= 0) setActiveSub(-1)
+            else setActiveSub(Math.max(0, subTracks.findIndex((t) => t.default)))
+        }
+
+        function renderSubMenu() {
+            const row = (idx, label, file) => `
+                <button class="w-full flex items-center gap-2.5 px-3.5 py-2 text-left text-[13px] text-white bg-transparent border-none cursor-pointer hover:bg-white/10 transition" data-idx="${idx}">
+                    <span class="w-4 shrink-0 grid place-items-center text-accent">${idx === activeSub ? I('check', 'w-4 h-4') : ''}</span>
+                    <span class="min-w-0 flex-1 truncate">${escapeHtml(label)}</span>
+                    ${file ? `<span class="text-[11px] text-text-muted truncate max-w-[45%] shrink-0">${escapeHtml(file)}</span>` : ''}
+                </button>`
+            let html = row(-1, 'Off', '')
+            if (!subTracks.length) html += `<div class="px-3.5 py-2 text-[13px] text-text-muted">No subtitle files found next to this video.</div>`
+            subTracks.forEach((t, i) => { html += row(i, t.label || t.file, t.label ? t.file : '') })
+            subMenuList.innerHTML = html
+            subMenuList.querySelectorAll('[data-idx]').forEach((el) => {
+                el.addEventListener('click', () => { setActiveSub(Number(el.dataset.idx)); closeSubMenu() })
+            })
+        }
+
+        function openSubMenu() {
+            renderSubMenu()
+            subMenu.classList.remove('hidden')
+            subBackdrop.classList.remove('hidden')
+            subMenuOpen = true
+            showOverlay()
+        }
+
+        function closeSubMenu() {
+            subMenu.classList.add('hidden')
+            subBackdrop.classList.add('hidden')
+            subMenuOpen = false
+            showOverlay()
+        }
+
+        async function localSubtitleTrack(file) {
+            const buf = await file.arrayBuffer()
+            const bytes = new Uint8Array(buf)
+            const utf16 = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff)
+            let text = utf16 ? new TextDecoder('utf-16').decode(buf) : new TextDecoder('utf-8').decode(buf)
+            if (!utf16 && text.includes('\uFFFD')) text = new TextDecoder('windows-1252').decode(buf)
+            const body = text.replace(/\r\n?/g, '\n')
+            const vtt = /^\s*WEBVTT/.test(body) ? body : 'WEBVTT\n\n' + body.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2')
+            return { file: file.name, label: '', language: '', default: false, url: URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' })) }
+        }
+
+        subBtn.addEventListener('click', () => subMenuOpen ? closeSubMenu() : openSubMenu())
+        subBackdrop.addEventListener('click', closeSubMenu)
+        document.getElementById('sub-upload-btn').addEventListener('click', () => { closeSubMenu(); subFileInput.click() })
+        subFileInput.addEventListener('change', async () => {
+            const file = subFileInput.files[0]
+            subFileInput.value = ''
+            if (!file) return
+            try {
+                addSubtitleTrack(await localSubtitleTrack(file))
+                setActiveSub(subTracks.length - 1)
+                toast(`Loaded subtitle: ${file.name}`, 'success')
+            } catch {
+                toast('Could not read that subtitle file.', 'error')
+            }
+        })
+
         videoElem.addEventListener('play', () => updatePlayPauseIcons(false))
         videoElem.addEventListener('pause', () => updatePlayPauseIcons(true))
         videoElem.addEventListener('volumechange', updateVolumeIcons)
         videoElem.addEventListener('timeupdate', () => {
-            if (!isNaN(videoElem.duration)) {
-                seekbarFill.style.width = (videoElem.currentTime / videoElem.duration) * 100 + '%'
-                timeText.textContent = `${formatTime(videoElem.currentTime)} / ${formatTime(videoElem.duration)}`
+            const total = totalDuration()
+            if (!isNaN(total) && total > 0) {
+                seekbarFill.style.width = (displayTime() / total) * 100 + '%'
+                timeText.textContent = `${formatTime(displayTime())} / ${formatTime(total)}`
             }
         })
         videoElem.addEventListener('ended', playNext)
@@ -564,7 +845,8 @@
         seekbarBox.addEventListener('click', (e) => {
             const rect = seekbarBox.getBoundingClientRect()
             const pos = (e.clientX - rect.left) / rect.width
-            if (!isNaN(videoElem.duration)) videoElem.currentTime = pos * videoElem.duration
+            const total = totalDuration()
+            if (!isNaN(total) && total > 0) seekTo(pos * total)
         })
         volSlider.addEventListener('input', (e) => {
             videoElem.volume = e.target.value
@@ -581,6 +863,7 @@
         document.getElementById('next-btn').addEventListener('click', playNext)
         document.getElementById('mute-btn').addEventListener('click', toggleMute)
         speedBtn.addEventListener('click', cycleSpeed)
+        compatBtn.addEventListener('click', () => setCompat(!compat))
         document.getElementById('pip-btn').addEventListener('click', togglePiP)
         document.getElementById('fs-btn').addEventListener('click', toggleFullscreen)
 
@@ -600,13 +883,14 @@
         })
 
         playerModal.addEventListener('dblclick', (e) => {
+            if (e.target !== videoElem) return
             if (clickTimer) { clearTimeout(clickTimer); clickTimer = null }
             const width = window.innerWidth
             if (e.clientX < width * 0.35) {
-                videoElem.currentTime = Math.max(0, videoElem.currentTime - 10)
+                seekTo(displayTime() - 10)
                 showGestureIndicator('seek-left')
             } else if (e.clientX > width * 0.65) {
-                videoElem.currentTime = Math.min(videoElem.duration || 0, videoElem.currentTime + 10)
+                seekTo(displayTime() + 10)
                 showGestureIndicator('seek-right')
             } else {
                 toggleFullscreen()
@@ -615,13 +899,15 @@
 
         window.addEventListener('keydown', (e) => {
             if (playerModal.classList.contains('hidden')) return
+            if (e.code === 'Escape' && subMenuOpen) { closeSubMenu(); return }
             if (e.code === 'Space') { e.preventDefault(); togglePlay() }
-            else if (e.code === 'ArrowRight') { videoElem.currentTime = Math.min(videoElem.duration || 0, videoElem.currentTime + 5); showGestureIndicator('seek-right') }
-            else if (e.code === 'ArrowLeft') { videoElem.currentTime = Math.max(0, videoElem.currentTime - 5); showGestureIndicator('seek-left') }
+            else if (e.code === 'ArrowRight') { seekTo(displayTime() + 5); showGestureIndicator('seek-right') }
+            else if (e.code === 'ArrowLeft') { seekTo(displayTime() - 5); showGestureIndicator('seek-left') }
             else if (e.code === 'ArrowUp') { e.preventDefault(); videoElem.volume = Math.min(1, videoElem.volume + 0.1); volSlider.value = videoElem.volume }
             else if (e.code === 'ArrowDown') { e.preventDefault(); videoElem.volume = Math.max(0, videoElem.volume - 0.1); volSlider.value = videoElem.volume }
             else if (e.key.toLowerCase() === 'f') toggleFullscreen()
             else if (e.key.toLowerCase() === 'm') toggleMute()
+            else if (e.key.toLowerCase() === 'c') toggleSubtitles()
             else if (e.key.toLowerCase() === 'n') playNext()
             else if (e.key.toLowerCase() === 'p') playPrev()
             else if (e.code === 'Escape' && !document.fullscreenElement) closePlayer()

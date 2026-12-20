@@ -2,6 +2,7 @@ from pathlib import Path
 
 from flask import (
     Blueprint,
+    Response,
     abort,
     current_app,
     jsonify,
@@ -10,7 +11,7 @@ from flask import (
     send_file,
 )
 
-from app import state, video
+from app import state, subtitles, transcode, video
 from app.auth import requires_auth
 
 bp = Blueprint("main", __name__)
@@ -43,7 +44,6 @@ def api_browse():
     if not current.is_dir():
         current_app.logger.warning("browse: not a directory: %s", current)
         return jsonify({"error": f"Not a directory: {current}"}), 404
-    exts = video.extensions()
     dirs = []
     try:
         entries = sorted(current.iterdir(), key=lambda p: p.name.lower())
@@ -56,9 +56,7 @@ def api_browse():
         try:
             if not entry.is_dir():
                 continue
-            count = sum(
-                1 for c in entry.iterdir() if c.is_file() and c.suffix.lower() in exts
-            )
+            count = sum(1 for c in entry.iterdir() if c.is_file() and video.is_video_file(c))
         except OSError:
             continue
         dirs.append({"name": entry.name, "path": str(entry), "count": count})
@@ -98,7 +96,8 @@ def api_meta(vid):
     path = video.get_video(vid)
     if path is None:
         abort(404)
-    return jsonify({"id": vid, "duration": video.probe_duration(path)})
+    duration, media = video.probe(path)
+    return jsonify({"id": vid, "duration": duration, "media": media})
 
 
 @bp.route("/api/thumb/<vid>")
@@ -115,6 +114,27 @@ def api_thumb(vid):
     return resp
 
 
+@bp.route("/api/subtitles/<vid>")
+@requires_auth
+def api_subtitles(vid):
+    path = video.get_video(vid)
+    if path is None:
+        abort(404)
+    return jsonify({"id": vid, "tracks": subtitles.discover(path)})
+
+
+@bp.route("/api/subtitles/<vid>/<filename>")
+@requires_auth
+def api_subtitle_file(vid, filename):
+    path = video.get_video(vid)
+    if path is None:
+        abort(404)
+    file = subtitles.resolve(path, filename)
+    if file is None:
+        abort(404)
+    return subtitles.vtt_response(file)
+
+
 @bp.route("/stream/<vid>")
 @requires_auth
 def stream(vid):
@@ -122,3 +142,20 @@ def stream(vid):
     if path is None:
         abort(404)
     return send_file(path, conditional=True)
+
+
+@bp.route("/transcode/<vid>")
+@requires_auth
+def transcode_stream(vid):
+    path = video.get_video(vid)
+    if path is None:
+        abort(404)
+    start = max(0.0, request.args.get("t", 0.0, type=float) or 0.0)
+    duration = video.probe_duration(path)
+    if duration:
+        start = min(start, max(0.0, duration - 1))
+    session = transcode.start(path, start, request.args.get("full") == "1")
+    resp = Response(session.chunks(), mimetype="video/mp4")
+    resp.headers["Cache-Control"] = "no-store"
+    resp.headers["X-Accel-Buffering"] = "no"
+    return resp

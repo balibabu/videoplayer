@@ -11,7 +11,20 @@ _paths = {}
 
 
 def extensions():
-    return set(current_app.config["SUPPORTED_EXTENSIONS"])
+    exts = current_app.config["SUPPORTED_EXTENSIONS"]
+    return set(exts) if exts else None
+
+
+def ignored():
+    return set(current_app.config["IGNORED_EXTENSIONS"]) | set(current_app.config["SUBTITLE_EXTENSIONS"])
+
+
+def is_video_file(f):
+    ext = f.suffix.lower()
+    if f.name.startswith(".") or ext in ignored():
+        return False
+    exts = extensions()
+    return exts is None or ext in exts
 
 
 def video_id(path):
@@ -26,16 +39,16 @@ def format_size(num):
         size /= 1024
 
 
-def probe_duration(path):
+def probe(path):
     key = str(path)
     try:
         mtime = path.stat().st_mtime
     except OSError:
-        return None
+        return None, None
     cached = _meta_cache.get(key)
     if cached and cached[0] == mtime:
-        return cached[1]
-    duration = None
+        return cached[1], cached[2]
+    duration, media = None, None
     try:
         cmd = [
             "ffprobe",
@@ -47,12 +60,20 @@ def probe_duration(path):
         result = subprocess.run(
             cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=30
         )
-        if result.returncode == 0 and result.stdout.strip():
-            duration = float(result.stdout.strip())
+        media = result.returncode == 0
+        if media and result.stdout.strip():
+            try:
+                duration = float(result.stdout.strip())
+            except ValueError:
+                duration = None
     except Exception:
-        duration = None
-    _meta_cache[key] = (mtime, duration)
-    return duration
+        duration, media = None, None
+    _meta_cache[key] = (mtime, duration, media)
+    return duration, media
+
+
+def probe_duration(path):
+    return probe(path)[0]
 
 
 def ensure_thumbnail(path):
@@ -83,17 +104,16 @@ def ensure_thumbnail(path):
 def library():
     _paths.clear()
     videos = []
-    exts = extensions()
     for folder in state.get_folders():
         try:
             files = sorted(folder.iterdir(), key=lambda p: p.name.lower())
         except OSError:
             continue
         for f in files:
-            if not f.is_file() or f.suffix.lower() not in exts:
+            if not f.is_file() or not is_video_file(f):
                 continue
             try:
-                size = format_size(f.stat().st_size)
+                st = f.stat()
             except OSError:
                 continue
             cached = _meta_cache.get(str(f))
@@ -106,8 +126,8 @@ def library():
                     "folder": folder.name or str(folder),
                     "path": str(folder),
                     "ext": f.suffix.lstrip(".").upper() or "VIDEO",
-                    "size": size,
-                    "duration": cached[1] if cached else None,
+                    "size": format_size(st.st_size),
+                    "duration": cached[1] if cached and cached[0] == st.st_mtime else None,
                 }
             )
     videos.sort(key=lambda v: (v["folder"].lower(), v["name"].lower()))
