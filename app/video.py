@@ -1,4 +1,5 @@
 import hashlib
+import json
 import subprocess
 from pathlib import Path
 
@@ -8,6 +9,7 @@ from app import state
 
 _meta_cache = {}
 _paths = {}
+PROBE_ENTRIES = "format=duration:stream=codec_type,codec_name,pix_fmt,height:stream_disposition=attached_pic"
 
 
 def extensions():
@@ -39,41 +41,60 @@ def format_size(num):
         size /= 1024
 
 
+def _no_info():
+    return {"duration": None, "media": None, "video": None, "audio": None}
+
+
 def probe(path):
-    key = str(path)
     try:
         mtime = path.stat().st_mtime
     except OSError:
-        return None, None
+        return _no_info()
+    key = str(path)
     cached = _meta_cache.get(key)
     if cached and cached[0] == mtime:
-        return cached[1], cached[2]
-    duration, media = None, None
+        return cached[1]
+    info = _no_info()
     try:
-        cmd = [
-            "ffprobe",
-            "-v", "error",
-            "-show_entries", "format=duration",
-            "-of", "default=noprint_wrappers=1:nokey=1",
-            str(path),
-        ]
         result = subprocess.run(
-            cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=30
+            [
+                "ffprobe",
+                "-v", "error",
+                "-show_entries", PROBE_ENTRIES,
+                "-of", "json",
+                str(path),
+            ],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=30
         )
-        media = result.returncode == 0
-        if media and result.stdout.strip():
+        info["media"] = result.returncode == 0
+        if info["media"]:
+            data = json.loads(result.stdout or "{}")
+            streams = data.get("streams", [])
+            video = next(
+                (
+                    s
+                    for s in streams
+                    if s.get("codec_type") == "video" and not s.get("disposition", {}).get("attached_pic")
+                ),
+                None,
+            )
+            audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
             try:
-                duration = float(result.stdout.strip())
-            except ValueError:
-                duration = None
+                info["duration"] = float(data.get("format", {}).get("duration"))
+            except (TypeError, ValueError):
+                pass
+            if video:
+                info["video"] = {
+                    "codec": video.get("codec_name"),
+                    "pix_fmt": video.get("pix_fmt"),
+                    "height": video.get("height") or 0,
+                }
+            if audio:
+                info["audio"] = {"codec": audio.get("codec_name")}
     except Exception:
-        duration, media = None, None
-    _meta_cache[key] = (mtime, duration, media)
-    return duration, media
-
-
-def probe_duration(path):
-    return probe(path)[0]
+        info = _no_info()
+    _meta_cache[key] = (mtime, info)
+    return info
 
 
 def ensure_thumbnail(path):
@@ -82,7 +103,7 @@ def ensure_thumbnail(path):
     thumb_path = thumb_dir / (video_id(path) + ".jpg")
     if thumb_path.exists():
         return thumb_path
-    duration = probe_duration(path) or 0.0
+    duration = probe(path)["duration"] or 0.0
     seek_pos = max(1.0, duration / 2.0) if duration > 2 else 0.0
     cmd = [
         "ffmpeg",
@@ -127,7 +148,7 @@ def library():
                     "path": str(folder),
                     "ext": f.suffix.lstrip(".").upper() or "VIDEO",
                     "size": format_size(st.st_size),
-                    "duration": cached[1] if cached and cached[0] == st.st_mtime else None,
+                    "duration": cached[1]["duration"] if cached and cached[0] == st.st_mtime else None,
                 }
             )
     videos.sort(key=lambda v: (v["folder"].lower(), v["name"].lower()))

@@ -10,8 +10,8 @@ A self-hosted local video streaming server with an MX Player style web UI. Point
 - Lazy thumbnail generation and duration probing (ffmpeg/ffprobe), cached on disk and in memory
 - HTTP range streaming, so seeking works in the player
 - Custom web player: prev/next, volume, speed, picture-in-picture, fullscreen, double-tap ±10s gestures, keyboard shortcuts
-- Subtitles: a `.srt`/`.vtt` file named exactly like the video (`movie.mp4` → `movie.srt`) loads automatically; other tracks next to the video (`movie.en.srt`) or any file from your device can be picked from the CC menu
-- Compatibility mode: when the browser can't decode a file (HEVC/H.265, 10-bit, Xvid, AC-3/DTS audio…) the server live-converts it with ffmpeg and streams H.264/AAC — switched on automatically on playback errors, or manually for files that play without sound
+- Subtitles: a `.srt`/`.vtt` file named exactly like the video (`movie.mp4` → `movie.srt`) loads automatically; other tracks next to the video (`movie.en.srt`) or any `.srt`/`.vtt` elsewhere on the server can be picked from the CC menu
+- Compatibility mode: when the browser can't decode a file (HEVC/H.265, 10-bit, Xvid, AC-3/DTS audio…) the server live-converts it with ffmpeg and streams H.264/AAC — switched on automatically on playback errors or when the browser only plays the audio (black picture), or manually for files that play without sound
 - Basic auth protection for every route
 
 ## Requirements
@@ -50,13 +50,13 @@ When a video opens, the player asks the server for subtitle files that sit in th
 | `movie.mp4` | `movie.srt` or `movie.vtt` | Loaded and switched on automatically |
 | `movie.mp4` | `movie.en.srt`, `movie.es.vtt` | Listed in the CC menu as *English*, *Spanish*; not switched on automatically |
 
-Matching is case-insensitive. The CC button in the player lists every discovered track plus **Off**, and **Load subtitle from file…** opens a file picker on your device so you can use any `.srt`/`.vtt` — it is converted in the browser and nothing is uploaded to the server. Press `C` to toggle subtitles.
+Matching is case-insensitive. The CC button in the player lists every discovered track plus **Off**. **Load from server…** opens a server file browser (the same one as *Choose Folder*, starting in the video's folder) that lists every `.srt`/`.vtt` alongside the subfolders, so a subtitle with a different name or one kept in a `Subs/` folder is two clicks away — it is streamed from the server as WebVTT and attached to the current video only; nothing is copied or moved. Press `C` to toggle subtitles.
 
 ## Compatibility Mode
 
-Browsers only decode a handful of codecs (H.264 8-bit, VP8/VP9, AV1, AAC/MP3/Opus). Files that ffplay handles fine — HEVC, Hi10P, MPEG-4/Xvid in `.avi`, H.264 with AC-3/DTS audio — fail in the browser or play silently. For those, the player switches to **compatibility mode**:
+Browsers only decode a handful of codecs (H.264 8-bit, VP8/VP9, AV1, AAC/MP3/Opus). Files that ffplay handles fine — HEVC, Hi10P, MPEG-4/Xvid in `.avi`, H.264 with AC-3/DTS audio — fail in the browser, play silently, or play the audio track over a black picture. For those, the player switches to **compatibility mode**:
 
-- **Automatic** — if the `<video>` element reports a decode error, the player switches to `/transcode/<id>` and keeps the position. If the smart conversion below still fails, it retries once with a full re-encode.
+- **Automatic** — the player switches to `/transcode/<id>` and keeps the position when either the `<video>` element reports a decode error, or the browser turns out to render no picture: an unsupported video stream is silently dropped by the browser, which then reports `videoWidth === 0` and never presents a frame while the audio keeps playing (and the playlist would simply advance at the end). The player checks both right after the metadata loads and again a few seconds into playback, but only when the server confirms the file really has a video stream, so audio files are left alone. If the smart conversion below still fails, it retries once with a full re-encode.
 - **Manual** — the **Compat** button in the player toggles it for files that play but have no audio (unsupported AC-3/DTS tracks don't raise an error). The mode stays on for prev/next in the same session and resets when the player is closed.
 
 The server runs `ffprobe` first and does the cheapest sufficient conversion:
@@ -65,6 +65,7 @@ The server runs `ffprobe` first and does the cheapest sufficient conversion:
 | |---|---|
 | H.264 8-bit + AAC/MP3/no audio | Stream copy (remux to fragmented MP4, no quality loss, near-zero CPU) |
 | H.264 8-bit + AC-3/DTS/… | Copy video, re-encode audio to AAC only |
+| Audio only (e.g. an `.mp3` with cover art) | Video ignored, audio copied or encoded to AAC |
 | Anything else (HEVC, 10-bit, Xvid…) | Re-encode to H.264 (`libx264`, `-preset veryfast`, ≤ `TRANSCODE_MAX_HEIGHT`) + AAC |
 
 The output is a fragmented MP4 streamed over HTTP, so playback starts within a second or two. Browsers expose no seekable range on such a live stream (Chrome does even when fully buffered), so seeking restarts the conversion from the chosen time (`?t=`) and the previous ffmpeg process is killed on disconnect; the position is frame-accurate when the video is re-encoded, and lands on the nearest keyframe *before* it (up to a few seconds early) when the video stream is copied. Transcoding is CPU-heavy — one ffmpeg per stream — so on a weak server lower `TRANSCODE_MAX_HEIGHT` or use a faster `TRANSCODE_PRESET` (`superfast`, `ultrafast`).
@@ -113,7 +114,7 @@ Notes:
 
 - Set a strong, unique `AUTH_PASSWORD` before exposing the server beyond localhost.
 - Basic auth travels as plain text; front it with a TLS reverse proxy (Caddy/nginx) if it leaves your machine.
-- `/api/browse` lists directories to authenticated users — set `BROWSE_ROOT` to limit where browsing starts.
+- `/api/browse` lists directories to authenticated users — set `BROWSE_ROOT` to limit where browsing starts. With `subs=1` it also lists subtitle files, and `/api/subtitle-file` serves any `.srt`/`.vtt` by path (same auth).
 - Compatibility mode needs `ffmpeg` and `ffprobe` on `PATH` and holds one server thread plus one ffmpeg process per stream; run gunicorn with `--threads` (as above), not single-threaded sync workers.
 
 ## Configuration
@@ -147,13 +148,14 @@ All endpoints require basic auth.
 |---|---|
 | `GET /` | Web UI |
 | `GET /api/library` | Folders + videos as JSON |
-| `GET /api/browse?path=…` | List subdirectories (with video counts) for the picker |
+| `GET /api/browse?path=…&subs=1` | List subdirectories (with video counts) for the picker; `subs=1` also lists subtitle files |
 | `POST /api/folders` `{"path": "…"}` | Add a folder to the library |
 | `DELETE /api/folders` `{"path": "…"}` | Remove a folder |
-| `GET /api/meta/<id>` | Duration (seconds), via ffprobe |
+| `GET /api/meta/<id>` | ffprobe summary: `duration` (seconds), `media` (ffprobe could read it), `video` (has a real video stream) |
 | `GET /api/thumb/<id>` | Thumbnail JPEG (generated on demand) |
 | `GET /api/subtitles/<id>` | Subtitle tracks discovered next to the video |
 | `GET /api/subtitles/<id>/<file>` | Subtitle file served as WebVTT (SRT converted) |
+| `GET /api/subtitle-file?path=…` | Any `.srt`/`.vtt` on the server served as WebVTT |
 | `GET /stream/<id>` | Video stream with range support |
 | `GET /transcode/<id>?t=…&full=1` | Live ffmpeg conversion as fragmented MP4, starting at `t` seconds (`full=1` forces a re-encode) |
 

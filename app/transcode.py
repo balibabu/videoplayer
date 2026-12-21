@@ -1,70 +1,34 @@
-import json
 import shutil
 import subprocess
 import tempfile
 
 from flask import abort, current_app
 
+from app import video
+
 CHUNK = 64 * 1024
 PREROLL = 5.0
 COPY_VIDEO = ("yuv420p", "yuvj420p")
 COPY_AUDIO = (None, "aac", "mp3")
 OUT = ["-movflags", "frag_keyframe+empty_moov+default_base_moof", "-f", "mp4", "pipe:1"]
-_probe_cache = {}
 
 
 def available():
     return shutil.which("ffmpeg") is not None
 
 
-def probe(path):
-    key = str(path)
-    try:
-        mtime = path.stat().st_mtime
-    except OSError:
-        return None
-    cached = _probe_cache.get(key)
-    if cached and cached[0] == mtime:
-        return cached[1]
-    info = None
-    try:
-        result = subprocess.run(
-            [
-                "ffprobe",
-                "-v", "error",
-                "-show_entries", "stream=codec_type,codec_name,pix_fmt,height",
-                "-of", "json",
-                str(path),
-            ],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            timeout=30,
-        )
-        if result.returncode == 0:
-            streams = json.loads(result.stdout or "{}").get("streams", [])
-            video = next((s for s in streams if s.get("codec_type") == "video"), {})
-            audio = next((s for s in streams if s.get("codec_type") == "audio"), {})
-            info = {
-                "vcodec": video.get("codec_name"),
-                "pix_fmt": video.get("pix_fmt"),
-                "height": video.get("height") or 0,
-                "acodec": audio.get("codec_name"),
-            }
-    except Exception:
-        info = None
-    _probe_cache[key] = (mtime, info)
-    return info
-
-
 def command(path, start, full=False):
-    probed = probe(path)
-    info = probed or {}
-    copy_video = not full and probed is not None and info.get("vcodec") == "h264" and info.get("pix_fmt") in COPY_VIDEO
-    copy_audio = not full and probed is not None and info.get("acodec") in COPY_AUDIO
+    info = video.probe(path)
+    known = info["media"] is True
+    video_stream = info["video"] or {}
+    audio_stream = info["audio"] or {}
+    copy_video = not full and known and video_stream.get("codec") == "h264" and video_stream.get("pix_fmt") in COPY_VIDEO
+    copy_audio = not full and known and audio_stream.get("codec") in COPY_AUDIO
     pre = start if copy_video else max(0.0, start - PREROLL)
     args = []
-    if copy_video:
+    if known and not info["video"]:
+        args += ["-vn"]
+    elif copy_video:
         args += ["-c:v", "copy"]
     else:
         args += [
@@ -75,7 +39,7 @@ def command(path, start, full=False):
             "-g", "50",
         ]
         max_height = current_app.config["TRANSCODE_MAX_HEIGHT"]
-        if max_height and info.get("height", 0) > max_height:
+        if max_height and video_stream.get("height", 0) > max_height:
             args += ["-vf", f"scale=-2:{max_height}"]
     args += ["-c:a", "copy"] if copy_audio else ["-c:a", "aac", "-b:a", "192k"]
     cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-nostdin"]

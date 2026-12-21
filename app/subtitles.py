@@ -76,15 +76,26 @@ def discover(video_path):
     return tracks
 
 
+def _usable(file):
+    if file.is_file() and file.suffix.lower() in extensions():
+        return file
+    return None
+
+
 def resolve(video_path, filename):
     try:
         folder = Path(video_path).resolve().parent
         file = (folder / filename).resolve()
     except (OSError, RuntimeError, ValueError):
         return None
-    if file.parent != folder or file.suffix.lower() not in extensions():
+    return _usable(file) if file.parent == folder else None
+
+
+def by_path(raw):
+    try:
+        return _usable(Path(raw).expanduser().resolve())
+    except (OSError, RuntimeError, ValueError):
         return None
-    return file if file.is_file() else None
 
 
 def decode(raw):

@@ -176,12 +176,11 @@
                                 <div class="px-3.5 py-2.5 text-[11px] font-bold uppercase tracking-wider text-text-muted border-b border-border-default">Subtitles</div>
                                 <div id="sub-menu-list" class="max-h-64 overflow-y-auto py-1"></div>
                                 <div class="border-t border-border-default">
-                                    <button id="sub-upload-btn" class="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-[13px] font-semibold text-accent bg-transparent border-none cursor-pointer hover:bg-white/10 transition">
-                                        <span id="upload-icon" class="shrink-0"></span> Load subtitle from file…
+                                    <button id="sub-load-btn" class="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left text-[13px] font-semibold text-accent bg-transparent border-none cursor-pointer hover:bg-white/10 transition">
+                                        <span id="sub-load-icon" class="shrink-0"></span> Load from server…
                                     </button>
                                 </div>
                             </div>
-                            <input type="file" id="sub-file-input" accept=".srt,.vtt,text/vtt,application/x-subrip" class="hidden" />
                         </div>
                         <button class="bg-white/15 border-none text-white text-xs font-semibold px-2 py-1 rounded-md cursor-pointer hover:bg-white/25 transition" id="compat-btn" title="Compatibility mode: convert with ffmpeg on the server">Compat</button>
                         <button class="bg-white/15 border-none text-white text-xs font-semibold px-2 py-1 rounded-md cursor-pointer hover:bg-white/25 transition" id="speed-btn" title="Playback speed">1.0x</button>
@@ -196,29 +195,29 @@
         </div>
     </div>
 
-    <div id="folder-dialog" class="fixed inset-0 z-[150] hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div id="picker-dialog" class="fixed inset-0 z-[150] hidden items-center justify-center bg-black/70 backdrop-blur-sm p-4">
         <div class="bg-bg-card border border-border-default rounded-2xl w-full max-w-lg p-6 shadow-2xl flex flex-col gap-4">
             <div class="flex items-center justify-between">
-                <h3 class="text-lg font-bold text-white flex items-center gap-2"><span id="dialog-icon" class="text-accent"></span> Choose Video Folder</h3>
-                <button id="folder-dialog-close" class="p-2 rounded-lg text-text-muted hover:text-white hover:bg-white/10 transition cursor-pointer border-none bg-transparent"><span id="x-icon"></span></button>
+                <h3 class="text-lg font-bold text-white flex items-center gap-2"><span id="picker-icon" class="text-accent"></span><span id="picker-title">Choose Video Folder</span></h3>
+                <button id="picker-close" class="p-2 rounded-lg text-text-muted hover:text-white hover:bg-white/10 transition cursor-pointer border-none bg-transparent"><span id="x-icon"></span></button>
             </div>
-            <p class="text-sm text-text-muted leading-relaxed">Browse the server filesystem and pick a folder with videos, or type a full path. The server scans it and adds every video to your library.</p>
+            <p id="picker-desc" class="text-sm text-text-muted leading-relaxed">Browse the server filesystem and pick a folder with videos, or type a full path. The server scans it and adds every video to your library.</p>
             <div class="flex gap-2">
-                <input type="text" id="folder-path-input" class="flex-1 bg-[#16202e] border border-border-default rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-accent focus:shadow-[0_0_0_3px_rgba(0,122,255,0.35)] transition font-mono" placeholder="/home/user/Videos" spellcheck="false" />
-                <button id="folder-go-btn" class="btn-primary text-white border-none px-4 py-2.5 rounded-xl text-sm font-semibold cursor-pointer">Go</button>
+                <input type="text" id="picker-path-input" class="flex-1 bg-[#16202e] border border-border-default rounded-xl px-4 py-3 text-sm text-white outline-none focus:border-accent focus:shadow-[0_0_0_3px_rgba(0,122,255,0.35)] transition font-mono" placeholder="/home/user/Videos" spellcheck="false" />
+                <button id="picker-go-btn" class="btn-primary text-white border-none px-4 py-2.5 rounded-xl text-sm font-semibold cursor-pointer">Go</button>
             </div>
             <div class="border border-border-default rounded-xl bg-[#101722] overflow-hidden flex flex-col">
                 <div class="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-border-default bg-[#131b28]">
-                    <span class="text-[11px] font-mono text-text-muted truncate flex-1" id="browse-cwd"></span>
-                    <button id="browse-up-btn" class="p-1.5 rounded-lg text-text-muted hover:text-white hover:bg-white/10 transition cursor-pointer border-none bg-transparent shrink-0" title="Go up"><span id="up-icon"></span></button>
+                    <span class="text-[11px] font-mono text-text-muted truncate flex-1" id="picker-cwd"></span>
+                    <button id="picker-up-btn" class="p-1.5 rounded-lg text-text-muted hover:text-white hover:bg-white/10 transition cursor-pointer border-none bg-transparent shrink-0" title="Go up"><span id="up-icon"></span></button>
                 </div>
-                <div class="max-h-64 overflow-y-auto p-2 flex flex-col gap-0.5" id="browse-list">
+                <div class="max-h-64 overflow-y-auto p-2 flex flex-col gap-0.5" id="picker-list">
                     <div class="text-text-muted text-sm py-6 text-center">Loading…</div>
                 </div>
             </div>
             <div class="flex items-center justify-end gap-3">
-                <button id="folder-cancel-btn" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-text-muted hover:text-white hover:bg-white/5 transition cursor-pointer border-none bg-transparent">Cancel</button>
-                <button id="folder-use-btn" class="btn-primary text-white border-none px-5 py-2.5 rounded-xl text-sm font-semibold cursor-pointer flex items-center gap-2 transition hover:-translate-y-px">
+                <button id="picker-cancel-btn" class="px-4 py-2.5 rounded-xl text-sm font-semibold text-text-muted hover:text-white hover:bg-white/5 transition cursor-pointer border-none bg-transparent">Cancel</button>
+                <button id="picker-use-btn" class="btn-primary text-white border-none px-5 py-2.5 rounded-xl text-sm font-semibold cursor-pointer flex items-center gap-2 transition hover:-translate-y-px">
                     <span id="use-icon"></span> Use This Folder
                 </button>
             </div>
@@ -253,7 +252,6 @@
             monitorPlay: `<path d="M10 7.75a.75.75 0 0 1 1.142-.638l3.664 2.249a.75.75 0 0 1 0 1.278l-3.664 2.25a.75.75 0 0 1-1.142-.64z"/><path d="M12 17v4"/><path d="M8 21h8"/><rect x="2" y="3" width="20" height="14" rx="2"/>`,
             captions: `<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10.5 9.5a2.5 2.5 0 1 0 0 5"/><path d="M16 9.5a2.5 2.5 0 1 0 0 5"/>`,
             check: `<polyline points="20 6 9 17 4 12"/>`,
-            upload: `<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>`,
         }
         const I = (name, cls = 'w-5 h-5') => `<svg ${SVG_ATTRS.replace('CLASS', cls)}>${ICONS[name] || ''}</svg>`
 
@@ -266,9 +264,9 @@
             ['play-icon', 'play', 'w-6 h-6'], ['pause-icon', 'pause', 'w-6 h-6'],
             ['vol-icon', 'volume2', 'w-5 h-5'], ['vol-muted-icon', 'volumeX', 'w-5 h-5'],
             ['pip-icon', 'pip', 'w-5 h-5'], ['fs-open-icon', 'maximize', 'w-5 h-5'],
-            ['fs-close-icon', 'minimize', 'w-5 h-5'], ['dialog-icon', 'folderPlus', 'w-5 h-5'],
+            ['fs-close-icon', 'minimize', 'w-5 h-5'],
             ['x-icon', 'x', 'w-4 h-4'], ['up-icon', 'arrowUp', 'w-4 h-4'], ['use-icon', 'folderOpen', 'w-4 h-4'],
-            ['cc-icon', 'captions', 'w-5 h-5'], ['upload-icon', 'upload', 'w-4 h-4'],
+            ['cc-icon', 'captions', 'w-5 h-5'], ['sub-load-icon', 'folderOpen', 'w-4 h-4'],
         ]
         for (const [id, name, cls] of MOUNTS) {
             const el = document.getElementById(id)
@@ -344,19 +342,15 @@
             })
             for (const v of currentList) {
                 if (v.duration != null) continue
-                fetch(`${API_BASE}/api/meta/${v.id}`, { headers: authHeaders() })
-                    .then((r) => (r.ok ? r.json() : null))
-                    .then((d) => {
-                        if (!d) return
-                        if (d.media === false) { dropNonMedia(v); return }
-                        v.duration = d.duration
-                        const badge = container.querySelector(`[data-dur="${v.id}"]`)
-                        if (badge && v.duration != null) {
-                            badge.textContent = formatTime(v.duration)
-                            badge.classList.remove('hidden')
-                        }
-                    })
-                    .catch(() => {})
+                ensureMeta(v).then((d) => {
+                    if (!d) return
+                    if (d.media === false) { dropNonMedia(v); return }
+                    const badge = container.querySelector(`[data-dur="${v.id}"]`)
+                    if (badge && v.duration != null) {
+                        badge.textContent = formatTime(v.duration)
+                        badge.classList.remove('hidden')
+                    }
+                })
             }
             container.querySelectorAll('img[data-thumb]').forEach((img) => {
                 const reveal = () => {
@@ -507,7 +501,6 @@
         const subMenu = document.getElementById('sub-menu')
         const subMenuList = document.getElementById('sub-menu-list')
         const subBackdrop = document.getElementById('sub-backdrop')
-        const subFileInput = document.getElementById('sub-file-input')
 
         let playlist = []
         let currentPlayingIndex = -1
@@ -521,6 +514,15 @@
         let currentVideo = null
         let compat = null
         let pendingSeek = null
+        let framesPresented = 0
+        let frameCheckTimer = null
+        const FRAMES_TRACKED = typeof videoElem.requestVideoFrameCallback === 'function'
+        const FRAME_CHECK_DELAY = 3000
+
+        if (FRAMES_TRACKED) {
+            const countFrame = () => videoElem.requestVideoFrameCallback(() => { framesPresented++; countFrame() })
+            countFrame()
+        }
 
         function openPlayer(videoId) {
             playlist = currentList.length ? currentList : VIDEOS
@@ -564,6 +566,8 @@
         }
 
         function setSource(start) {
+            framesPresented = 0
+            clearTimeout(frameCheckTimer)
             if (compat) {
                 compat.offset = start
                 compat.base = 0
@@ -598,18 +602,21 @@
             setSource(t)
         }
 
-        async function ensureDuration(v) {
-            if (v.duration != null) return v.duration
+        async function ensureMeta(v) {
+            if (v.meta) return v.meta
             try {
                 const res = await fetch(`${API_BASE}/api/meta/${v.id}`, { headers: authHeaders() })
-                if (res.ok) v.duration = (await res.json()).duration
+                if (res.ok) {
+                    v.meta = await res.json()
+                    v.duration = v.meta.duration
+                }
             } catch {}
-            return v.duration
+            return v.meta
         }
 
         function refreshCompatDuration() {
             const v = currentVideo
-            ensureDuration(v).then((d) => { if (d && currentVideo === v && compat) compat.duration = d })
+            ensureMeta(v).then((d) => { if (d && d.duration && currentVideo === v && compat) compat.duration = d.duration })
         }
 
         function setCompat(on, start = displayTime()) {
@@ -635,20 +642,46 @@
         videoElem.addEventListener('loadedmetadata', () => {
             if (compat) compat.base = videoElem.currentTime || 0
             if (pendingSeek != null) { videoElem.currentTime = pendingSeek; pendingSeek = null }
+            if (videoElem.videoWidth === 0) checkVideoRendering(noVideoTrack)
         })
 
-        videoElem.addEventListener('error', () => {
+        videoElem.addEventListener('playing', scheduleFrameCheck)
+        document.addEventListener('visibilitychange', scheduleFrameCheck)
+
+        const noVideoTrack = () => videoElem.videoWidth === 0
+        const noFramesShown = () => FRAMES_TRACKED && framesPresented === 0
+
+        function scheduleFrameCheck() {
+            clearTimeout(frameCheckTimer)
+            if (compat || document.hidden) return
+            frameCheckTimer = setTimeout(() => {
+                if (!videoElem.paused) checkVideoRendering(noFramesShown)
+            }, FRAME_CHECK_DELAY)
+        }
+
+        async function checkVideoRendering(missing) {
+            const v = currentVideo
+            if (!v || compat || !missing()) return false
+            await ensureMeta(v)
+            if (currentVideo !== v || compat || !missing() || (v.meta && v.meta.video === false)) return false
+            recoverPlayback(displayTime())
+            return true
+        }
+
+        function recoverPlayback(start) {
             if (!currentVideo) return
             if (!compat) {
                 toast('The browser can\'t decode this video — switching to compatibility mode', 'info')
-                setCompat(true, 0)
+                setCompat(true, start)
             } else if (!compat.full) {
                 compat.full = true
                 setSource(compat.offset)
             } else {
                 toast('Could not play this video even in compatibility mode — is ffmpeg installed on the server?', 'error')
             }
-        })
+        }
+
+        videoElem.addEventListener('error', () => { if (currentVideo) recoverPlayback(0) })
 
         function togglePlay() { videoElem.paused ? videoElem.play() : videoElem.pause() }
 
@@ -720,6 +753,16 @@
             el.label = t.label || t.file
             el.srclang = t.language || ''
             el.src = t.url
+            el.addEventListener('error', () => {
+                const i = subTracks.findIndex((x) => x.el === el)
+                if (i < 0) return
+                const active = subTracks[activeSub]
+                subTracks.splice(i, 1)
+                el.remove()
+                setActiveSub(subTracks.indexOf(active))
+                if (subMenuOpen) renderSubMenu()
+                toast(`Could not load subtitle: ${t.file}`, 'error')
+            })
             videoElem.appendChild(el)
             el.track.mode = 'disabled'
             subTracks.push({ ...t, el })
@@ -728,7 +771,6 @@
 
         function clearSubtitles() {
             subSeq++
-            for (const t of subTracks) if (t.url.startsWith('blob:')) URL.revokeObjectURL(t.url)
             subTracks.length = 0
             activeSub = -1
             videoElem.querySelectorAll('track').forEach((el) => el.remove())
@@ -803,32 +845,21 @@
             showOverlay()
         }
 
-        async function localSubtitleTrack(file) {
-            const buf = await file.arrayBuffer()
-            const bytes = new Uint8Array(buf)
-            const utf16 = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff)
-            let text = utf16 ? new TextDecoder('utf-16').decode(buf) : new TextDecoder('utf-8').decode(buf)
-            if (!utf16 && text.includes('\uFFFD')) text = new TextDecoder('windows-1252').decode(buf)
-            const body = text.replace(/\r\n?/g, '\n')
-            const vtt = /^\s*WEBVTT/.test(body) ? body : 'WEBVTT\n\n' + body.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2')
-            return { file: file.name, label: '', language: '', default: false, url: URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' })) }
-        }
-
         subBtn.addEventListener('click', () => subMenuOpen ? closeSubMenu() : openSubMenu())
         subBackdrop.addEventListener('click', closeSubMenu)
-        document.getElementById('sub-upload-btn').addEventListener('click', () => { closeSubMenu(); subFileInput.click() })
-        subFileInput.addEventListener('change', async () => {
-            const file = subFileInput.files[0]
-            subFileInput.value = ''
-            if (!file) return
-            try {
-                addSubtitleTrack(await localSubtitleTrack(file))
-                setActiveSub(subTracks.length - 1)
-                toast(`Loaded subtitle: ${file.name}`, 'success')
-            } catch {
-                toast('Could not read that subtitle file.', 'error')
-            }
+        document.getElementById('sub-load-btn').addEventListener('click', () => {
+            if (!currentVideo) return
+            closeSubMenu()
+            openPicker('subtitle', currentVideo.path)
         })
+
+        function loadPickedSubtitle(path, name) {
+            closePicker()
+            if (!currentVideo) return
+            addSubtitleTrack({ file: name, label: '', language: '', default: false, url: `${API_BASE}/api/subtitle-file?path=${encodeURIComponent(path)}` })
+            setActiveSub(subTracks.length - 1)
+            toast(`Loaded subtitle: ${name}`, 'success')
+        }
 
         videoElem.addEventListener('play', () => updatePlayPauseIcons(false))
         videoElem.addEventListener('pause', () => updatePlayPauseIcons(true))
@@ -840,7 +871,12 @@
                 timeText.textContent = `${formatTime(displayTime())} / ${formatTime(total)}`
             }
         })
-        videoElem.addEventListener('ended', playNext)
+        videoElem.addEventListener('ended', async () => {
+            const v = currentVideo
+            if (!v) return
+            const recovered = !document.hidden && await checkVideoRendering(noFramesShown)
+            if (!recovered && currentVideo === v) playNext()
+        })
 
         seekbarBox.addEventListener('click', (e) => {
             const rect = seekbarBox.getBoundingClientRect()
@@ -898,7 +934,7 @@
         })
 
         window.addEventListener('keydown', (e) => {
-            if (playerModal.classList.contains('hidden')) return
+            if (playerModal.classList.contains('hidden') || !pickerDialog.classList.contains('hidden')) return
             if (e.code === 'Escape' && subMenuOpen) { closeSubMenu(); return }
             if (e.code === 'Space') { e.preventDefault(); togglePlay() }
             else if (e.code === 'ArrowRight') { seekTo(displayTime() + 5); showGestureIndicator('seek-right') }
@@ -914,52 +950,76 @@
             showOverlay()
         })
 
-        const folderDialog = document.getElementById('folder-dialog')
-        const folderInput = document.getElementById('folder-path-input')
-        const browseList = document.getElementById('browse-list')
-        const browseCwd = document.getElementById('browse-cwd')
-        let browseState = { path: null, parent: null, dirs: [] }
+        const PICKERS = {
+            folder: {
+                title: 'Choose Video Folder', icon: 'folderPlus', useButton: true,
+                desc: 'Browse the server filesystem and pick a folder with videos, or type a full path. The server scans it and adds every video to your library.',
+                empty: 'No subfolders here',
+            },
+            subtitle: {
+                title: 'Load Subtitle from Server', icon: 'captions', subs: true,
+                desc: 'Browse the server filesystem and pick a .srt or .vtt file. It is attached to the current video only; nothing is copied or moved.',
+                empty: 'No subfolders or subtitle files here',
+            },
+        }
+        let pickerMode = 'folder'
+        const pickerDialog = document.getElementById('picker-dialog')
+        const pickerInput = document.getElementById('picker-path-input')
+        const pickerList = document.getElementById('picker-list')
+        const pickerCwd = document.getElementById('picker-cwd')
+        const pickerUseBtn = document.getElementById('picker-use-btn')
+        let browseState = { path: null, parent: null, dirs: [], files: [] }
 
-        function openFolderDialog() {
-            folderDialog.classList.remove('hidden')
-            folderDialog.classList.add('flex')
-            loadBrowse(folderInput.value.trim() || null)
-            folderInput.focus()
+        function openPicker(mode, path) {
+            pickerMode = mode
+            const p = PICKERS[mode]
+            document.getElementById('picker-title').textContent = p.title
+            document.getElementById('picker-desc').textContent = p.desc
+            document.getElementById('picker-icon').innerHTML = I(p.icon, 'w-5 h-5')
+            pickerUseBtn.classList.toggle('hidden', !p.useButton)
+            pickerDialog.classList.remove('hidden')
+            pickerDialog.classList.add('flex')
+            loadBrowse(path !== undefined ? path : pickerInput.value.trim() || null)
+            pickerInput.focus()
         }
 
-        function closeFolderDialog() {
-            folderDialog.classList.add('hidden')
-            folderDialog.classList.remove('flex')
+        function closePicker() {
+            pickerDialog.classList.add('hidden')
+            pickerDialog.classList.remove('flex')
         }
 
         async function loadBrowse(path) {
-            browseList.innerHTML = `<div class="text-text-muted text-sm py-6 text-center">Loading…</div>`
+            pickerList.innerHTML = `<div class="text-text-muted text-sm py-6 text-center">Loading…</div>`
+            const params = new URLSearchParams()
+            if (path) params.set('path', path)
+            if (PICKERS[pickerMode].subs) params.set('subs', '1')
             try {
-                const res = await fetch(`${API_BASE}/api/browse` + (path ? '?path=' + encodeURIComponent(path) : ''), { headers: authHeaders() })
+                const res = await fetch(`${API_BASE}/api/browse?${params}`, { headers: authHeaders() })
                 if (!res.ok) {
                     const data = await res.json().catch(() => null)
                     const msg = data && data.error ? data.error : `Cannot open that folder (HTTP ${res.status}).`
-                    browseList.innerHTML = `<div class="text-red-400/80 text-sm py-6 text-center px-4">${escapeHtml(msg)}</div>`
+                    pickerList.innerHTML = `<div class="text-red-400/80 text-sm py-6 text-center px-4">${escapeHtml(msg)}</div>`
                     return
                 }
                 browseState = await res.json()
-                folderInput.value = browseState.path
-                browseCwd.textContent = browseState.path
+                pickerInput.value = browseState.path
+                pickerCwd.textContent = browseState.path
                 renderBrowse()
             } catch (err) {
-                browseList.innerHTML = `<div class="text-red-400/80 text-sm py-6 text-center px-4">Failed to reach the server: ${escapeHtml(err.message)}</div>`
+                pickerList.innerHTML = `<div class="text-red-400/80 text-sm py-6 text-center px-4">Failed to reach the server: ${escapeHtml(err.message)}</div>`
             }
         }
 
         function renderBrowse() {
+            const files = PICKERS[pickerMode].subs ? browseState.files : []
             let html = ''
             if (browseState.parent) {
                 html += `
-                <div class="browse-row flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm cursor-pointer text-text-muted hover:text-white hover:bg-white/5 transition" data-path="${escapeHtml(browseState.parent)}" data-up="1">
+                <div class="browse-row flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm cursor-pointer text-text-muted hover:text-white hover:bg-white/5 transition" data-path="${escapeHtml(browseState.parent)}">
                     ${I('arrowUp', 'w-4 h-4 shrink-0')} <span>..</span>
                 </div>`
             }
-            if (!browseState.dirs.length) html += `<div class="text-text-muted text-sm py-6 text-center">No subfolders here</div>`
+            if (!browseState.dirs.length && !files.length) html += `<div class="text-text-muted text-sm py-6 text-center">${PICKERS[pickerMode].empty}</div>`
             for (const d of browseState.dirs) {
                 html += `
                 <div class="browse-row flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg text-sm cursor-pointer hover:bg-white/5 transition" data-path="${escapeHtml(d.path)}">
@@ -967,17 +1027,25 @@
                     ${d.count ? `<span class="text-[11px] text-text-muted bg-[#1c2738] px-2 py-0.5 rounded-full shrink-0">${d.count} video${d.count > 1 ? 's' : ''}</span>` : ''}
                 </div>`
             }
-            browseList.innerHTML = html
-            browseList.querySelectorAll('.browse-row').forEach((el) => {
+            for (const f of files) {
+                html += `
+                <div class="browse-file flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm cursor-pointer hover:bg-white/5 transition" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}">
+                    ${I('captions', 'w-4 h-4 text-accent shrink-0')}<span class="truncate text-text-main">${escapeHtml(f.name)}</span>
+                </div>`
+            }
+            pickerList.innerHTML = html
+            pickerList.querySelectorAll('.browse-row').forEach((el) => {
                 el.addEventListener('click', () => loadBrowse(el.dataset.path))
+            })
+            pickerList.querySelectorAll('.browse-file').forEach((el) => {
+                el.addEventListener('click', () => loadPickedSubtitle(el.dataset.path, el.dataset.name))
             })
         }
 
         async function addFolder(path) {
             if (!path || !path.trim()) { toast('Enter or pick a folder path first.', 'error'); return }
-            const useBtn = document.getElementById('folder-use-btn')
-            useBtn.disabled = true
-            useBtn.textContent = 'Scanning…'
+            pickerUseBtn.disabled = true
+            pickerUseBtn.textContent = 'Scanning…'
             try {
                 const res = await fetch(`${API_BASE}/api/folders`, {
                     method: 'POST',
@@ -988,7 +1056,7 @@
                 if (res.status === 201) {
                     const count = data.videos ? data.videos.length : 0
                     toast(`Folder added — ${count} video${count !== 1 ? 's' : ''} found`, 'success')
-                    closeFolderDialog()
+                    closePicker()
                     setTimeout(() => location.reload(), 700)
                 } else {
                     toast(data.error || 'Could not add that folder.', 'error')
@@ -996,8 +1064,8 @@
             } catch {
                 toast('Failed to contact the server.', 'error')
             } finally {
-                useBtn.disabled = false
-                useBtn.innerHTML = `<span>${I('folderOpen', 'w-4 h-4')}</span> Use This Folder`
+                pickerUseBtn.disabled = false
+                pickerUseBtn.innerHTML = `<span>${I('folderOpen', 'w-4 h-4')}</span> Use This Folder`
             }
         }
 
@@ -1015,17 +1083,17 @@
             }
         }
 
-        document.getElementById('add-folder-btn').addEventListener('click', openFolderDialog)
-        document.getElementById('empty-folder-btn').addEventListener('click', openFolderDialog)
-        document.getElementById('folder-dialog-close').addEventListener('click', closeFolderDialog)
-        document.getElementById('folder-cancel-btn').addEventListener('click', closeFolderDialog)
-        folderDialog.addEventListener('click', (e) => { if (e.target === folderDialog) closeFolderDialog() })
-        document.getElementById('folder-go-btn').addEventListener('click', () => loadBrowse(folderInput.value.trim()))
-        folderInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') loadBrowse(folderInput.value.trim()) })
-        document.getElementById('browse-up-btn').addEventListener('click', () => { if (browseState.parent) loadBrowse(browseState.parent) })
-        document.getElementById('folder-use-btn').addEventListener('click', () => addFolder(browseState.path || folderInput.value))
+        document.getElementById('add-folder-btn').addEventListener('click', () => openPicker('folder'))
+        document.getElementById('empty-folder-btn').addEventListener('click', () => openPicker('folder'))
+        document.getElementById('picker-close').addEventListener('click', closePicker)
+        document.getElementById('picker-cancel-btn').addEventListener('click', closePicker)
+        pickerDialog.addEventListener('click', (e) => { if (e.target === pickerDialog) closePicker() })
+        document.getElementById('picker-go-btn').addEventListener('click', () => loadBrowse(pickerInput.value.trim()))
+        pickerInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') loadBrowse(pickerInput.value.trim()) })
+        document.getElementById('picker-up-btn').addEventListener('click', () => { if (browseState.parent) loadBrowse(browseState.parent) })
+        pickerUseBtn.addEventListener('click', () => addFolder(browseState.path || pickerInput.value))
         window.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && !folderDialog.classList.contains('hidden')) closeFolderDialog()
+            if (e.key === 'Escape' && !pickerDialog.classList.contains('hidden')) closePicker()
         })
 
         refreshChrome()

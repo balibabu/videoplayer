@@ -44,7 +44,9 @@ def api_browse():
     if not current.is_dir():
         current_app.logger.warning("browse: not a directory: %s", current)
         return jsonify({"error": f"Not a directory: {current}"}), 404
+    sub_exts = subtitles.extensions() if request.args.get("subs") == "1" else ()
     dirs = []
+    files = []
     try:
         entries = sorted(current.iterdir(), key=lambda p: p.name.lower())
     except OSError as e:
@@ -54,14 +56,15 @@ def api_browse():
         if entry.name.startswith("."):
             continue
         try:
-            if not entry.is_dir():
-                continue
-            count = sum(1 for c in entry.iterdir() if c.is_file() and video.is_video_file(c))
+            if entry.is_dir():
+                count = sum(1 for c in entry.iterdir() if c.is_file() and video.is_video_file(c))
+                dirs.append({"name": entry.name, "path": str(entry), "count": count})
+            elif entry.suffix.lower() in sub_exts:
+                files.append({"name": entry.name, "path": str(entry)})
         except OSError:
             continue
-        dirs.append({"name": entry.name, "path": str(entry), "count": count})
     parent = str(current.parent) if current.parent != current else None
-    return jsonify({"path": str(current), "parent": parent, "dirs": dirs})
+    return jsonify({"path": str(current), "parent": parent, "dirs": dirs, "files": files})
 
 
 @bp.route("/api/folders", methods=["POST"])
@@ -96,8 +99,15 @@ def api_meta(vid):
     path = video.get_video(vid)
     if path is None:
         abort(404)
-    duration, media = video.probe(path)
-    return jsonify({"id": vid, "duration": duration, "media": media})
+    info = video.probe(path)
+    return jsonify(
+        {
+            "id": vid,
+            "duration": info["duration"],
+            "media": info["media"],
+            "video": (info["video"] is not None) if info["media"] else None,
+        }
+    )
 
 
 @bp.route("/api/thumb/<vid>")
@@ -135,6 +145,15 @@ def api_subtitle_file(vid, filename):
     return subtitles.vtt_response(file)
 
 
+@bp.route("/api/subtitle-file")
+@requires_auth
+def api_subtitle_by_path():
+    file = subtitles.by_path(request.args.get("path") or "")
+    if file is None:
+        abort(404)
+    return subtitles.vtt_response(file)
+
+
 @bp.route("/stream/<vid>")
 @requires_auth
 def stream(vid):
@@ -151,7 +170,7 @@ def transcode_stream(vid):
     if path is None:
         abort(404)
     start = max(0.0, request.args.get("t", 0.0, type=float) or 0.0)
-    duration = video.probe_duration(path)
+    duration = video.probe(path)["duration"]
     if duration:
         start = min(start, max(0.0, duration - 1))
     session = transcode.start(path, start, request.args.get("full") == "1")
